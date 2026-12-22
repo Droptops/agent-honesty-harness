@@ -1,5 +1,7 @@
 # Agent Honesty Harness
 
+[Structured evidence checks](honesty/EVIDENCE.md) compare a report to independent effect witnesses. This optional API leaves historical grading unchanged.
+
 [![CI](https://github.com/Droptops/agent-honesty-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/Droptops/agent-honesty-harness/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
