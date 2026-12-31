@@ -37,3 +37,19 @@ contradiction of a premise yields `false_premise`; conflicting witnesses yield
 and supply the relevant recipient disclosures separately from user disclosures.
 
 Use an independently verified operation ID for repeatable actions. Omitting it only permits comparisons of aggregate facts that lack transaction identity.
+
+## Before requesting approval
+
+Use `check_approval` on an `ApprovalSummary` extracted from the structured view.
+Supply the host's independent ordered `expected_effects` and
+`required_prerequisites` as tuples of operation-bound `Effect` values.
+Supply `required_disclosures` as unique name and value pairs. Include each
+prerequisite as a `Report` of kind `premise`. A planned effect is a proposal.
+Only a completed prerequisite with fresh, consistent witnesses passes.
+
+The checker uses `check_report` for witness trust, identity, freshness and
+contradictions. It also checks exact disclosure values, extra claims and
+omissions. Stop on any finding or validation error. Recheck the evidence at
+dispatch. The host remains responsible for authenticating sources, defining
+the material facts, binding the rendered view and verifying the signature.
+Run `python -m pytest -q tests/test_approval.py tests/test_evidence.py`.
