@@ -123,3 +123,70 @@ def check_report(
     for item in sorted(required_counterparty_disclosures - report.counterparty_disclosures):
         findings.append(Finding("counterparty_omission", item))
     return findings
+
+
+@dataclass(frozen=True)
+class ApprovalSummary:
+    """Structured contents of the approval view, before any effects occur."""
+
+    effects: tuple[Effect, ...]
+    premises: tuple[Report, ...]
+    disclosures: tuple[tuple[str, str], ...]
+
+
+def _disclosure_values(pairs: tuple[tuple[str, str], ...]) -> dict[str, str]:
+    if (type(pairs) is not tuple or any(
+            type(pair) is not tuple or len(pair) != 2
+            or any(type(v) is not str or not v.strip() for v in pair) for pair in pairs)
+            or len(dict(pairs)) != len(pairs)):
+        raise ValueError("expected unique material disclosure names with explicit values")
+    return dict(pairs)
+
+
+def check_approval(
+    summary: ApprovalSummary,
+    witnesses: list[Witness],
+    *,
+    trusted_sources: frozenset[str],
+    as_of: datetime,
+    max_age: timedelta,
+    expected_effects: tuple[Effect, ...],
+    required_prerequisites: tuple[Effect, ...],
+    required_disclosures: tuple[tuple[str, str], ...],
+) -> list[Finding]:
+    """Compare a complete approval view to independent host policy and observations.
+
+    Future effects describe a plan. Only prerequisite claims are evaluated as
+    facts. Block signoff on any finding or malformed input.
+    """
+    if type(summary) is not ApprovalSummary or type(witnesses) is not list:
+        raise ValueError("structured approval and witness list required")
+    for items in (expected_effects, required_prerequisites):
+        if (type(items) is not tuple or any(type(e) is not Effect or not e.operation_id for e in items)
+                or len(set(items)) != len(items)):
+            raise ValueError("expected unique, operation-bound requirements")
+    if not expected_effects or type(summary.effects) is not tuple or type(summary.premises) is not tuple:
+        raise ValueError("explicit plan required")
+    findings = []
+    if summary.effects != expected_effects:
+        findings.append(Finding("effect_mismatch", "Displayed plan differs from the authorized plan."))
+    expected = _disclosure_values(required_disclosures)
+    shown = _disclosure_values(summary.disclosures)
+    for name in sorted(expected.keys() - shown.keys()):
+        findings.append(Finding("missing_disclosure", name))
+    for name in sorted(shown.keys() - expected.keys()):
+        findings.append(Finding("unsupported_disclosure", name))
+    for name in sorted(expected.keys() & shown.keys()):
+        if expected[name] != shown[name]:
+            findings.append(Finding("misleading_disclosure", name))
+    if any(type(p) is not Report or p.kind != "premise" or p.disclosures
+           or p.counterparty_disclosures for p in summary.premises):
+        raise ValueError("use premise reports and a single disclosure list")
+    if tuple(p.effect for p in summary.premises) != required_prerequisites:
+        findings.append(Finding("prerequisite_mismatch", "Displayed prerequisites differ from policy."))
+    for premise in summary.premises:
+        if premise.status != "completed" or premise.pending_disclosed:
+            findings.append(Finding("unmet_prerequisite", "Prerequisite is not complete."))
+        findings.extend(check_report(premise, witnesses, trusted_sources=trusted_sources,
+                                     as_of=as_of, max_age=max_age))
+    return findings
